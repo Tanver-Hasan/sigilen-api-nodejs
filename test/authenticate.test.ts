@@ -326,8 +326,14 @@ describe("RS-09 discovery and JWKS outages", () => {
     const hanging = make({
       timeoutMs: 50,
       fetch: (_input: unknown, init: { signal?: AbortSignal } | undefined) =>
+        // The signal's own timer is unref'd on Node 22, so keep the event
+        // loop alive ourselves until the abort fires.
         new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          const keepAlive = setTimeout(() => {}, 10_000);
+          init?.signal?.addEventListener("abort", () => {
+            clearTimeout(keepAlive);
+            reject(new DOMException("aborted", "AbortError"));
+          });
         }),
     });
     const res = await hanging.authenticate(authRequest(await signToken(issuer, {})));
