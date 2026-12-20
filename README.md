@@ -1,6 +1,6 @@
-# @sigilen/api
+# @sigilen/api — Sigilen API protection for Node.js
 
-Verify Sigilen access tokens on your API. Framework-agnostic Fetch-API core plus thin adapters for **Hono** (Node, Cloudflare Workers, Deno, Bun) and **Express**.
+Verify Sigilen access tokens on your API in Node.js, Bun, Deno and Cloudflare Workers. Framework-agnostic Fetch-API core plus thin adapters for **Hono** (Node, Cloudflare Workers, Deno, Bun) and **Express**.
 
 - RFC 9068 JWT access tokens (`typ: at+jwt`), `ES256`/`RS256`/`PS256`, issuer + audience mandatory
 - Exclusive audience by default (the token may also carry `{issuer}/userinfo`, nothing else)

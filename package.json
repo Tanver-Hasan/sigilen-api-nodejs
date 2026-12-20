@@ -1,7 +1,7 @@
 {
   "name": "@sigilen/api",
   "version": "0.1.0-alpha.0",
-  "description": "Framework-agnostic Sigilen access-token verification for resource servers, with Hono and Express adapters.",
+  "description": "Sigilen API protection for Node.js, Bun, Deno and Cloudflare Workers: access-token verification with Hono and Express adapters.",
   "type": "module",
   "license": "MIT",
   "devEngines": {
