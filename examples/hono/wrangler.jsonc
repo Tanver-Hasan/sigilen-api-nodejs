@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sigilen-example-hono-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-11-24",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "SIGILEN_ISSUER": "https://<tenant>.sigilen.example",
+    "SIGILEN_AUDIENCE": "https://<api>.example"
+  }
+}

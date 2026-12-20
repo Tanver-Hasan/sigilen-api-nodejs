@@ -1,0 +1,10 @@
+export { createSigilenApi, checkScopes } from "./api.js";
+export type { AuthenticateOptions, AuthResult, SigilenApi } from "./api.js";
+export { SigilenAuthError, buildChallenge } from "./errors.js";
+export type { AuthErrorReason, AuthEvent } from "./errors.js";
+export type { SigilenApiOptions, NormalizedOptions, TokenAlgorithm, DpopNonceProvider } from "./config.js";
+export type { RequestLike } from "./header.js";
+export type { AuthContext, Organization, TokenBinding } from "./context.js";
+export { InMemoryReplayCache } from "./replay-cache.js";
+export type { ReplayCache } from "./replay-cache.js";
+export { protectedResourceMetadataPath, buildProtectedResourceMetadata } from "./metadata.js";

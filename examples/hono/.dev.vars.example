@@ -1,0 +1,3 @@
+SIGILEN_ISSUER=https://<tenant>.sigilen.example
+SIGILEN_AUDIENCE=https://<api>.example
+# SIGILEN_DPOP_MODE=allowed
