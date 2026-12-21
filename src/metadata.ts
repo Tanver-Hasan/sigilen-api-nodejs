@@ -4,8 +4,8 @@ const METADATA_EXPLAIN =
   "resource must be an https URL to publish RFC 9728 metadata (an audience such as a URN can still be verified, but cannot have a metadata document)";
 
 /**
- * An audience can be any absolute URI (a URN cannot be a `new URL` host but can
- * name a resource); only an http(s) URL can publish an RFC 9728 document.
+ * An audience can be any absolute URI (a URN such as `urn:orders:api` parses as a
+ * URL but has no host); only an http(s) URL can publish an RFC 9728 document.
  * https, or http on a loopback host; no userinfo, no fragment; a query is kept.
  * The input value never appears in an error message.
  */
