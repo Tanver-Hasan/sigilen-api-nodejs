@@ -110,7 +110,7 @@ export default {
 | `dpop.replayCache` | in-memory (10k) | plug a shared cache on Workers (see security notes) |
 | `dpop.nonce` | — | `{ issue(), verify(nonce) }` ⇒ `use_dpop_nonce` flow |
 | `introspection` | — | `{ clientId, clientSecret }`, `client_secret_basic` |
-| `resourceMetadataUrl` | — | added to every challenge (RFC 9728) |
+| `resourceMetadataUrl` | — | added to every challenge (RFC 9728); https (http on loopback), no userinfo/fragment, a query is allowed |
 | `fetch` | global `fetch` | used for discovery, JWKS and introspection |
 | `timeoutMs` | `5000` | `AbortSignal.timeout` on every outbound call |
 | `onEvent` | — | `{event, code?, reason?}`; never tokens or claims |
@@ -152,12 +152,16 @@ Local JWT validation is the default — Sigilen access tokens are self-contained
 
 ```ts
 api.protectedResourceMetadata({ resource: "https://api.example.com", scopesSupported: ["orders:read"] });
+protectedResourceMetadataUrl("https://api.example.com/mcp?tenant=a");
+// https://api.example.com/.well-known/oauth-protected-resource/mcp?tenant=a
 protectedResourceMetadataPath("https://api.example.com/mcp"); // /.well-known/oauth-protected-resource/mcp
 
-// The document carries resource, authorization_servers, scopes_supported,
-// dpop_signing_alg_values_supported (unless dpop.mode is "disabled") and
-// dpop_bound_access_tokens_required (when mode is "required").
+// The document carries resource (emitted byte-for-byte), authorization_servers,
+// scopes_supported, dpop_signing_alg_values_supported (unless dpop.mode is
+// "disabled") and dpop_bound_access_tokens_required (when mode is "required").
 ```
+
+The audience itself may be **any absolute URI** — a URN such as `urn:orders:api` verifies tokens like any other audience. Only an `https` URL (or `http` on a loopback host) can publish a metadata document: the three metadata helpers throw a `TypeError` for anything else, the resource's own path is appended to the well-known path with its trailing slash preserved, and its query is kept (match it in your route separately — `protectedResourceMetadataPath` returns the pathname only).
 
 ## Security notes
 

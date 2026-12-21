@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added `protectedResourceMetadataUrl(resource)`: the absolute RFC 9728 document URL, derived exactly as Sigilen does — the resource's path appended to the well-known path (trailing slash preserved), query kept.
+- Behavior changes: the metadata document now emits `resource` byte-for-byte (no URL normalization, so no trailing slash is added); `protectedResourceMetadataPath` preserves a trailing slash and returns the pathname only (match a resource query in your route); `resourceMetadataUrl` may carry a query; metadata validation errors say why and never echo the input.
+
 ## 0.1.0-alpha.0
 
 First release of `@sigilen/api`: Sigilen access-token verification for resource servers.

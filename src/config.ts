@@ -55,7 +55,7 @@ export interface NormalizedOptions {
   readonly onEvent: ((e: AuthEvent) => void) | null;
 }
 
-function isLoopback(host: string): boolean {
+export function isLoopback(host: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 }
 
@@ -75,6 +75,25 @@ export function checkEndpointUrl(raw: string, what: string): URL {
   }
   if (url.username !== "" || url.password !== "") throw new TypeError(`${what} must not contain userinfo`);
   if (url.search !== "" || url.hash !== "") throw new TypeError(`${what} must not contain a query or fragment`);
+  return url;
+}
+
+/** Like checkEndpointUrl, but a query is allowed — metadata URLs may carry one. */
+function checkResourceMetadataUrl(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new TypeError("resourceMetadataUrl must be a valid URL");
+  }
+  if (url.protocol === "http:" && !isLoopback(url.hostname)) {
+    throw new TypeError("resourceMetadataUrl must use https (http is allowed only on localhost)");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new TypeError("resourceMetadataUrl must use https");
+  }
+  if (url.username !== "" || url.password !== "") throw new TypeError("resourceMetadataUrl must not contain userinfo");
+  if (url.hash !== "") throw new TypeError("resourceMetadataUrl must not contain a fragment");
   return url;
 }
 
@@ -130,7 +149,7 @@ export function normalizeOptions(options: SigilenApiOptions): NormalizedOptions 
 
   let resourceMetadataUrl: string | null = null;
   if (options.resourceMetadataUrl !== undefined) {
-    const url = checkEndpointUrl(options.resourceMetadataUrl, "resourceMetadataUrl");
+    const url = checkResourceMetadataUrl(options.resourceMetadataUrl);
     resourceMetadataUrl = url.toString();
     quoteParam(resourceMetadataUrl); // refuse unquotable values up front
   }

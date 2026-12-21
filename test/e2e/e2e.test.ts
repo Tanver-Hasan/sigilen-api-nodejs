@@ -61,6 +61,7 @@ function kill(child: ChildProcess | undefined): Promise<void> {
 const suiteNames = [
   "health",
   "missingToken",
+  "advertisedMetadataResolves",
   "validToken",
   "wrongAudience",
   "expired",
@@ -72,10 +73,10 @@ const suiteNames = [
   "metadata",
 ] as const;
 
-function runSuiteAgainst(getBase: () => string, label: string): void {
+function runSuiteAgainst(getBase: () => string, label: string, getAudience: () => string): void {
   for (const name of suiteNames) {
     it(`${label}: ${name}`, async () => {
-      const fn = apiSuite(getBase, issuer)[name];
+      const fn = apiSuite(getBase, issuer, getAudience)[name];
       assert.ok(fn !== undefined);
       await fn();
     });
@@ -91,12 +92,12 @@ before(async () => {
   const honoPort = 31_102;
   spawnNode(["--import", "tsx", "src/server.ts"], join(repoRoot, "examples", "express"), {
     SIGILEN_ISSUER: issuer.url,
-    SIGILEN_AUDIENCE: issuer.audience,
+    SIGILEN_AUDIENCE: `http://127.0.0.1:${expressPort}`,
     PORT: String(expressPort),
   });
   spawnNode(["--import", "tsx", "src/node.ts"], join(repoRoot, "examples", "hono"), {
     SIGILEN_ISSUER: issuer.url,
-    SIGILEN_AUDIENCE: issuer.audience,
+    SIGILEN_AUDIENCE: `http://127.0.0.1:${honoPort}`,
     PORT: String(honoPort),
   });
   expressBase = `http://127.0.0.1:${expressPort}`;
@@ -112,11 +113,11 @@ after(async () => {
 });
 
 describe("E2E express on Node", () => {
-  runSuiteAgainst(() => expressBase, "express-node");
+  runSuiteAgainst(() => expressBase, "express-node", () => expressBase);
 });
 
 describe("E2E hono on Node", () => {
-  runSuiteAgainst(() => honoBase, "hono-node");
+  runSuiteAgainst(() => honoBase, "hono-node", () => honoBase);
 });
 
 const SKIP_WORKERD = process.env["SIGILEN_E2E_SKIP_WORKERD"] === "1";
@@ -130,7 +131,7 @@ describe("E2E hono on workerd (wrangler dev)", { skip: SKIP_WORKERD }, () => {
     // .dev.vars is git-ignored; the test writes it and removes it in after().
     writeFileSync(
       join(exampleDir, ".dev.vars"),
-      `SIGILEN_ISSUER=${issuer.url}\nSIGILEN_AUDIENCE=${issuer.audience}\n`,
+      `SIGILEN_ISSUER=${issuer.url}\nSIGILEN_AUDIENCE=http://127.0.0.1:${port}\n`,
     );
     const wranglerBin = join(exampleDir, "node_modules", "wrangler", "bin", "wrangler.js");
     spawnNode(
@@ -142,5 +143,5 @@ describe("E2E hono on workerd (wrangler dev)", { skip: SKIP_WORKERD }, () => {
     await waitForServer(`${workerdBase}/health`, 60_000);
   });
 
-  runSuiteAgainst(() => workerdBase, "hono-workerd");
+  runSuiteAgainst(() => workerdBase, "hono-workerd", () => workerdBase);
 });

@@ -2,7 +2,7 @@
 
 ## Register the API in Sigilen
 
-1. In your Sigilen tenant, register an **API / resource** with audience `https://api.example.com` (this becomes `SIGILEN_AUDIENCE`).
+1. In your Sigilen tenant, register an **API / resource** with an audience — any absolute URI works (`https://api.example.com` or `urn:orders:api`); it becomes `SIGILEN_AUDIENCE`. The RFC 9728 metadata route is only served for an `https` audience hosted here (or `http` on loopback); for a non-URL audience, set `resourceMetadataUrl` explicitly or go without discovery.
 2. Define scopes `orders:read`, `orders:write`, `admin`.
 3. Configure a client that can obtain tokens for this resource.
 

@@ -1,6 +1,6 @@
 import express from "express";
 import type { SigilenApiOptions } from "@sigilen/api";
-import { createSigilenApi, protectedResourceMetadataPath } from "@sigilen/api";
+import { createSigilenApi, protectedResourceMetadataPath, protectedResourceMetadataUrl } from "@sigilen/api";
 import { sigilenAuth, requireScopes, getAuth } from "@sigilen/api/express";
 
 export interface ExampleEnv {
@@ -11,11 +11,19 @@ export interface ExampleEnv {
 }
 
 export function createApp(config: ExampleEnv): express.Express {
+  // An audience can be any absolute URI (e.g. urn:orders:api); only an http(s)
+  // URL can publish an RFC 9728 document, so check before advertising it.
+  let metadataUrl: string | null = null;
+  try {
+    metadataUrl = protectedResourceMetadataUrl(config.audience);
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+  }
   const options: SigilenApiOptions = {
     issuer: config.issuer,
     audience: config.audience,
     // Advertise the RFC 9728 document in every challenge (resource = the API audience).
-    resourceMetadataUrl: new URL(protectedResourceMetadataPath(config.audience), config.audience).toString(),
+    ...(metadataUrl !== null ? { resourceMetadataUrl: metadataUrl } : {}),
     ...(config.dpopMode !== undefined ? { dpop: { mode: config.dpopMode } } : {}),
   };
   // One SigilenApi shared by every route (and its discovery/JWKS caches).
@@ -27,15 +35,23 @@ export function createApp(config: ExampleEnv): express.Express {
 
   app.get("/health", (_req, res) => res.json({ ok: true }));
 
-  app.get("/.well-known/oauth-protected-resource", (_req, res) => {
-    res.json(
-      api.protectedResourceMetadata({
-        resource: config.audience,
-        scopesSupported: ["orders:read", "orders:write", "admin"],
-        resourceName: "Example Orders API",
-      }),
-    );
-  });
+  if (metadataUrl !== null) {
+    const audienceSearch = new URL(config.audience).search;
+    app.get(protectedResourceMetadataPath(config.audience), (req, res) => {
+      // protectedResourceMetadataPath drops the query; match it here.
+      if (new URL(req.originalUrl, "http://localhost").search !== audienceSearch) {
+        res.status(404).end();
+        return;
+      }
+      res.json(
+        api.protectedResourceMetadata({
+          resource: config.audience,
+          scopesSupported: ["orders:read", "orders:write", "admin"],
+          resourceName: "Example Orders API",
+        }),
+      );
+    });
+  }
 
   app.get("/api/me", auth(), (req, res) => {
     const authCtx = getAuth(req);

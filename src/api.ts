@@ -1,7 +1,7 @@
 import type { JWTPayload, JWTVerifyGetKey } from "jose";
 import { SigilenAuthError, buildChallenge } from "./errors.js";
 import type { ChallengeInput } from "./errors.js";
-import { normalizeOptions, checkEndpointUrl, DEFAULT_DPOP_ALGORITHMS } from "./config.js";
+import { normalizeOptions, DEFAULT_DPOP_ALGORITHMS } from "./config.js";
 import type { NormalizedOptions, SigilenApiOptions } from "./config.js";
 import { Discovery } from "./discovery.js";
 import { normalizeRequest, readAuthorization, readDpopProof } from "./header.js";
@@ -280,9 +280,8 @@ export function createSigilenApi(options: SigilenApiOptions): SigilenApi {
     },
 
     protectedResourceMetadata(input) {
-      const resource = checkEndpointUrl(input.resource, "resource").toString();
       return buildProtectedResourceMetadata({
-        resource,
+        resource: input.resource,
         issuer: normalized.issuer,
         scopesSupported: input.scopesSupported,
         resourceName: input.resourceName,
