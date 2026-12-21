@@ -1,14 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.0
+
+First release of `@sigilen/api`: Sigilen access-token verification for resource servers.
 
 - Added `protectedResourceMetadataUrl(resource)`: the absolute RFC 9728 document URL, derived exactly as Sigilen does — the resource's path appended to the well-known path (trailing slash preserved), query kept.
 - Added adapter export `protectedResourceMetadata(config, options?)` (`@sigilen/api/hono` and `@sigilen/api/express`): serves the RFC 9728 document built from the SDK config — including `dpop_signing_alg_values_supported`/`dpop_bound_access_tokens_required` — with `Cache-Control: public, max-age=300`, answering 404/`next()` unless the request's path and query match the resource's metadata URL.
 - Behavior changes: the metadata document now emits `resource` byte-for-byte (no URL normalization, so no trailing slash is added); `protectedResourceMetadataPath` preserves a trailing slash and returns the pathname only (match a resource query in your route); `resourceMetadataUrl` may carry a query; metadata validation errors say why and never echo the input.
-
-## 0.1.0-alpha.0
-
-First release of `@sigilen/api`: Sigilen access-token verification for resource servers.
 
 - Fetch-API core `createSigilenApi`: RFC 9068 `at+jwt` verification, exclusive audience, ES256/RS256/PS256
 - DPoP (RFC 9449): allowed/required/disabled, proof checks, replay cache, nonce hooks
