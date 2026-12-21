@@ -4,6 +4,7 @@ import type { AuthenticateOptions, SigilenApi } from "./api.js";
 import type { SigilenApiOptions } from "./config.js";
 import type { AuthContext } from "./context.js";
 import { SigilenAuthError } from "./errors.js";
+import { protectedResourceMetadataUrl } from "./metadata.js";
 
 export type SigilenVariables = { sigilen: AuthContext | null };
 
@@ -132,6 +133,53 @@ export function requireScopes(
       return error.toResponse();
     }
     await next();
+  };
+}
+
+export interface SigilenMetadataOptions {
+  /** Defaults to the first configured audience. */
+  resource?: string;
+  scopesSupported?: readonly string[];
+  resourceName?: string;
+  resourceDocumentation?: string;
+}
+
+/**
+ * Serves this API's RFC 9728 document. Mount on the well-known path or a
+ * wildcard; answers 404 unless the request's path and query are the resource's
+ * metadata URL (a non-URL audience such as a URN can never match, so it 404s).
+ * Reuses the same SigilenApi instance as `sigilenAuth` for the same config.
+ */
+export function protectedResourceMetadata(
+  config: HonoConfig,
+  options: SigilenMetadataOptions = {},
+): MiddlewareHandler {
+  // Eager creation for object configs: invalid options throw here, not per request.
+  if (typeof config !== "function" && !("authenticate" in config)) apiFromOptions(config);
+  return async (c) => {
+    const api = apiForConfig(config, c);
+    const resource = options.resource ?? api.options.audiences[0];
+    if (resource === undefined) return c.notFound();
+    let expected: URL;
+    try {
+      expected = new URL(protectedResourceMetadataUrl(resource));
+    } catch (e) {
+      if (e instanceof TypeError) return c.notFound();
+      throw e;
+    }
+    const actual = new URL(c.req.url);
+    if (actual.pathname !== expected.pathname || actual.search !== expected.search) return c.notFound();
+    c.header("cache-control", "public, max-age=300");
+    return c.json(
+      api.protectedResourceMetadata({
+        resource,
+        ...(options.scopesSupported !== undefined ? { scopesSupported: options.scopesSupported } : {}),
+        ...(options.resourceName !== undefined ? { resourceName: options.resourceName } : {}),
+        ...(options.resourceDocumentation !== undefined
+          ? { resourceDocumentation: options.resourceDocumentation }
+          : {}),
+      }),
+    );
   };
 }
 

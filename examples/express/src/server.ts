@@ -1,7 +1,7 @@
 import express from "express";
 import type { SigilenApiOptions } from "@sigilen/api";
-import { createSigilenApi, protectedResourceMetadataPath, protectedResourceMetadataUrl } from "@sigilen/api";
-import { sigilenAuth, requireScopes, getAuth } from "@sigilen/api/express";
+import { createSigilenApi, protectedResourceMetadataUrl } from "@sigilen/api";
+import { sigilenAuth, requireScopes, getAuth, protectedResourceMetadata } from "@sigilen/api/express";
 
 export interface ExampleEnv {
   issuer: string;
@@ -36,21 +36,14 @@ export function createApp(config: ExampleEnv): express.Express {
   app.get("/health", (_req, res) => res.json({ ok: true }));
 
   if (metadataUrl !== null) {
-    const audienceSearch = new URL(config.audience).search;
-    app.get(protectedResourceMetadataPath(config.audience), (req, res) => {
-      // protectedResourceMetadataPath drops the query; match it here.
-      if (new URL(req.originalUrl, "http://localhost").search !== audienceSearch) {
-        res.status(404).end();
-        return;
-      }
-      res.json(
-        api.protectedResourceMetadata({
-          resource: config.audience,
-          scopesSupported: ["orders:read", "orders:write", "admin"],
-          resourceName: "Example Orders API",
-        }),
-      );
+    // The adapter middleware matches the request's path and query against the
+    // audience's metadata URL and calls next() otherwise, so mount the prefix.
+    const metadata = protectedResourceMetadata(api, {
+      scopesSupported: ["orders:read", "orders:write", "admin"],
+      resourceName: "Example Orders API",
     });
+    app.get("/.well-known/oauth-protected-resource", metadata);
+    app.get("/.well-known/oauth-protected-resource/*splat", metadata);
   }
 
   app.get("/api/me", auth(), (req, res) => {

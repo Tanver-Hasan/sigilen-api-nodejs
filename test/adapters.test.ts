@@ -4,8 +4,8 @@ import { Hono } from "hono";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { sigilenAuth as honoAuth, requireScopes as honoScopes, getAuth as honoGetAuth } from "../src/hono.js";
-import { sigilenAuth as expressAuth, requireScopes as expressScopes, getAuth as expressGetAuth } from "../src/express.js";
+import { sigilenAuth as honoAuth, requireScopes as honoScopes, getAuth as honoGetAuth, protectedResourceMetadata as honoMetadata } from "../src/hono.js";
+import { sigilenAuth as expressAuth, requireScopes as expressScopes, getAuth as expressGetAuth, protectedResourceMetadata as expressMetadata } from "../src/express.js";
 import { createSigilenApi } from "../src/index.js";
 import { AUDIENCE, ISSUER, createIssuer, signToken, type FakeIssuer } from "./issuer.js";
 
@@ -218,5 +218,123 @@ describe("RS-41 Express adapter", () => {
   it("RS-41 passes unexpected errors to next(err)", async () => {
     const res = await fetch(`${base}/api/boom`, { headers: { authorization: "Bearer a.b.c" } });
     assert.equal(res.status, 500);
+  });
+});
+
+describe("RS-31 adapter protected-resource metadata", () => {
+  const metaAudience = "https://api.acme.example";
+
+  function honoMetadataApp(extra: Record<string, unknown> = {}) {
+    const app = new Hono();
+    const handler = honoMetadata({ issuer: ISSUER, audience: metaAudience, fetch: issuer.fetch, ...extra });
+    app.get("/.well-known/oauth-protected-resource", handler);
+    app.get("/.well-known/oauth-protected-resource/*", handler);
+    return app;
+  }
+
+  it("RS-31 Hono serves the document with the configured DPoP fields", async () => {
+    const res = await honoMetadataApp().request("http://localhost/.well-known/oauth-protected-resource");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "public, max-age=300");
+    const doc = (await res.json()) as Record<string, unknown>;
+    assert.equal(doc["resource"], metaAudience);
+    assert.ok(Array.isArray(doc["dpop_signing_alg_values_supported"]));
+    assert.equal(doc["dpop_bound_access_tokens_required"], undefined);
+    const required = await honoMetadataApp({ dpop: { mode: "required" } }).request(
+      "http://localhost/.well-known/oauth-protected-resource",
+    );
+    assert.equal(((await required.json()) as Record<string, unknown>)["dpop_bound_access_tokens_required"], true);
+  });
+
+  it("RS-31 Hono answers 404 off the resource's path and on a query mismatch", async () => {
+    assert.equal(
+      (await honoMetadataApp().request("http://localhost/.well-known/oauth-protected-resource/elsewhere")).status,
+      404,
+    );
+    const app = new Hono();
+    const handler = honoMetadata({ issuer: ISSUER, audience: `${metaAudience}/orders?tenant=a`, fetch: issuer.fetch });
+    app.get("/.well-known/oauth-protected-resource", handler);
+    app.get("/.well-known/oauth-protected-resource/*", handler);
+    assert.equal(
+      (await app.request("http://localhost/.well-known/oauth-protected-resource/orders?tenant=a")).status,
+      200,
+    );
+    assert.equal(
+      (await app.request("http://localhost/.well-known/oauth-protected-resource/orders")).status,
+      404,
+    );
+  });
+
+  it("RS-31 Hono 404s for a URN audience without throwing", async () => {
+    const app = new Hono();
+    const handler = honoMetadata({ issuer: ISSUER, audience: "urn:orders:api", fetch: issuer.fetch });
+    app.get("/.well-known/oauth-protected-resource", handler);
+    const res = await app.request("http://localhost/.well-known/oauth-protected-resource");
+    assert.equal(res.status, 404);
+  });
+
+  it("RS-31 Hono works with a per-request function config", async () => {
+    const app = new Hono<{ Bindings: { AUDIENCE: string } }>();
+    const handler = honoMetadata((c) => ({
+      issuer: ISSUER,
+      audience: c.env.AUDIENCE,
+      fetch: issuer.fetch,
+    }));
+    app.get("/.well-known/oauth-protected-resource", handler);
+    const res = await app.request("http://localhost/.well-known/oauth-protected-resource", {}, { AUDIENCE: metaAudience });
+    assert.equal(res.status, 200);
+    assert.equal(((await res.json()) as Record<string, unknown>)["resource"], metaAudience);
+  });
+
+  it("RS-31 Express serves the document and falls through on a mismatch", async () => {
+    const app = express();
+    const handler = expressMetadata({ issuer: ISSUER, audience: metaAudience, fetch: issuer.fetch });
+    app.get("/.well-known/oauth-protected-resource", handler);
+    app.get("/.well-known/oauth-protected-resource/*splat", handler);
+    app.get("/.well-known/oauth-protected-resource/*splat", (_req, res) => res.status(404).send("fell through"));
+    app.use((_req, res) => res.status(404).send("fallthrough"));
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const get = (path: string) => fetch(`${base}${path}`, { headers: { connection: "close" } });
+    try {
+      const res = await get("/.well-known/oauth-protected-resource");
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("cache-control"), "public, max-age=300");
+      const doc = (await res.json()) as Record<string, unknown>;
+      assert.equal(doc["resource"], metaAudience);
+      assert.ok(Array.isArray(doc["dpop_signing_alg_values_supported"]));
+      const miss = await get("/.well-known/oauth-protected-resource/elsewhere");
+      assert.equal(miss.status, 404);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("RS-31 Express matches the resource query and 404s a URN audience", async () => {
+    const app = express();
+    const handler = expressMetadata({ issuer: ISSUER, audience: `${metaAudience}/orders?tenant=a`, fetch: issuer.fetch });
+    app.get("/.well-known/oauth-protected-resource/*splat", handler);
+    const urn = express();
+    urn.get("/.well-known/oauth-protected-resource", expressMetadata({ issuer: ISSUER, audience: "urn:orders:api", fetch: issuer.fetch }));
+    const server = app.listen(0, "127.0.0.1");
+    const urnServer = urn.listen(0, "127.0.0.1");
+    await Promise.all([
+      new Promise<void>((resolve) => server.once("listening", resolve)),
+      new Promise<void>((resolve) => urnServer.once("listening", resolve)),
+    ]);
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const urnBase = `http://127.0.0.1:${(urnServer.address() as AddressInfo).port}`;
+    const get = (path: string, root = base) => fetch(`${root}${path}`, { headers: { connection: "close" } });
+    try {
+      assert.equal((await get("/.well-known/oauth-protected-resource/orders?tenant=a")).status, 200);
+      assert.equal((await get("/.well-known/oauth-protected-resource/orders")).status, 404);
+      assert.equal((await get("/.well-known/oauth-protected-resource", urnBase)).status, 404);
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve) => server.close(() => resolve())),
+        new Promise<void>((resolve) => urnServer.close(() => resolve())),
+      ]);
+    }
   });
 });

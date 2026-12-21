@@ -98,6 +98,7 @@ export function apiSuite(getBase: () => string, issuer: E2eIssuer, getAudience: 
       assert.ok(typeof doc["resource"] === "string");
       assert.ok(Array.isArray(doc["authorization_servers"]));
       assert.deepEqual(doc["scopes_supported"], ["orders:read", "orders:write", "admin"]);
+      assert.ok(Array.isArray(doc["dpop_signing_alg_values_supported"]));
     },
   };
 }

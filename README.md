@@ -161,6 +161,21 @@ protectedResourceMetadataPath("https://api.example.com/mcp"); // /.well-known/oa
 // "disabled") and dpop_bound_access_tokens_required (when mode is "required").
 ```
 
+Both adapters ship a ready-made `protectedResourceMetadata` handler (`@sigilen/api/hono`, `@sigilen/api/express`). It builds the document from the SDK config — including the DPoP fields — and answers only when the request's path *and* query match the resource's metadata URL (`c.notFound()` / `next()` otherwise), so it can be mounted on the well-known prefix:
+
+```ts
+import { protectedResourceMetadata } from "@sigilen/api/hono"; // or /express
+
+app.get("/.well-known/oauth-protected-resource", protectedResourceMetadata(config, {
+  scopesSupported: ["orders:read"],
+  resourceName: "Orders API",
+}));
+// Express 5: "/.well-known/oauth-protected-resource/*splat"
+app.get("/.well-known/oauth-protected-resource/*", protectedResourceMetadata(config));
+```
+
+`resource` defaults to the first configured audience; `scopesSupported`, `resourceName` and `resourceDocumentation` are optional extras. For a Hono function config (`(c) => options`, e.g. Workers `c.env`) the handler resolves the API per request, like `sigilenAuth`.
+
 The audience itself may be **any absolute URI** — a URN such as `urn:orders:api` verifies tokens like any other audience. Only an `https` URL (or `http` on a loopback host) can publish a metadata document: the three metadata helpers throw a `TypeError` for anything else, the resource's own path is appended to the well-known path with its trailing slash preserved, and its query is kept (match it in your route separately — `protectedResourceMetadataPath` returns the pathname only).
 
 ## Security notes
