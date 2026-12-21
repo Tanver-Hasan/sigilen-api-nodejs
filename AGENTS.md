@@ -17,42 +17,11 @@ Instructions for any coding agent (Cursor, Claude Code, Codex, Copilot) working 
 
 ## CONTRACT.md for a resource server
 
-CONTRACT.md is written for the client SDKs. For this repository:
+This SDK follows CONTRACT.md §14.1 (every server SDK) and §14.2 (resource-server SDKs). From the client sections, §1 (no tokens in logs, errors or events) and §10 (error codes) also apply; the rest of §1 to §13 does not.
 
-- Apply: §1 (no tokens in logs, errors or events — test names still use `C-60`), §10 error codes and the fail-closed posture throughout.
-- Not applicable: the client-side sections (authorization code + PKCE flows, session storage, browser transport). A CONTRACT resource-server section is a follow-up to propose in `sigilen-js`; until then the scenarios below are this repo's rulebook.
+## Scenarios
 
-## Resource-server scenarios
-
-Test names start with these IDs. Every behavior change lists the IDs it covers.
-
-| ID | Scenario |
-| --- | --- |
-| RS-01 | Missing token ⇒ 401, challenge without `error`, no network call |
-| RS-02 | Malformed Authorization (wrong scheme, extra spaces, bad chars, >8192, array/multiple) ⇒ 400 |
-| RS-03 | Valid ES256/RS256 ⇒ full AuthContext (org, roles, permissions, actor chain), no raw token |
-| RS-04 | iss mismatch, expired beyond tolerance, future nbf, each missing RFC 9068 claim ⇒ `invalid_token` |
-| RS-05 | `typ` JWT/missing/id-token refused; `at+JWT` and `application/at+jwt` accepted |
-| RS-06 | `none`/`HS256`/outside allow-list refused; constructor rejects `HS*`/`none` |
-| RS-07 | Audience: wrong refused; extras refused unless `{issuer}/userinfo` or `allowAdditionalAudiences`; multiple configured audiences |
-| RS-08 | Unknown `kid` ⇒ cooldown-bounded JWKS refetch |
-| RS-09 | Discovery/JWKS down or timeout ⇒ 503, recovers; discovery issuer mismatch and http `jwks_uri` refused |
-| RS-10 | Scopes all/any ⇒ 403 with `scope` param |
-| RS-11 | Step-up acr/max_age ⇒ 401 `insufficient_user_authentication` (RFC 9470) |
-| RS-20 | Valid DPoP accepted (`binding.type === "dpop"`) |
-| RS-21 | `cnf.jkt` token as Bearer refused |
-| RS-22 | DPoP scheme with unbound token refused |
-| RS-23 | Proof wrong htm/htu/ath/jkt/typ/alg, private jwk, stale/future iat, missing, two proofs ⇒ `invalid_dpop_proof` |
-| RS-24 | Replay refused; custom `replayCache` used |
-| RS-25 | `required`/`disabled` modes and their challenges |
-| RS-26 | Nonce flow ⇒ `use_dpop_nonce` + `DPoP-Nonce`, then success |
-| RS-27 | `cnf` `x5t#S256` refused (`unsupported_binding`) |
-| RS-30 | Introspection active/inactive/5xx/timeout/redirect, `client_secret_basic`, off-origin endpoint refused |
-| RS-31 | Metadata document + `protectedResourceMetadataPath` + `resource_metadata` in challenges |
-| RS-40 | Hono adapter (variable, optional, requireScopes, env-function memoized, onError) |
-| RS-41 | Express adapter on a real server (`req.sigilen`, error headers, `baseUrl` htu, `next(err)`) |
-| RS-42 | `authenticate(new Request(...))` Fetch style |
-| C-60 | No token or proof substring in any error message, JSON, response body or `onEvent` payload |
+The scenario table is CONTRACT.md §14.4: `RS-01` to `RS-42` for this SDK, plus `C-60` (no token or proof text in any error message, JSON, response body or `onEvent` payload). Test names start with these IDs, and every behavior change lists the IDs it covers. A new scenario is a CONTRACT.md change: open it in `sigilen-js` first.
 
 ## Samples
 
