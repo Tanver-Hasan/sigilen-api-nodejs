@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, before } from "node:test";
 import { generateKeyPair, exportJWK, SignJWT, importJWK } from "jose";
-import { createSigilenApi, SigilenAuthError, protectedResourceMetadataPath } from "../src/index.js";
+import { createSigilenApi, SigilenAuthError, protectedResourceMetadataPath, protectedResourceMetadataUrl, buildProtectedResourceMetadata } from "../src/index.js";
 import type { SigilenApi } from "../src/index.js";
 import {
   AUDIENCE,
@@ -269,6 +269,12 @@ describe("RS-07 audience rules", () => {
     const token = await signToken(issuer, { audience: [AUDIENCE, "https://extra.example"] });
     assert.equal((await lax.authenticate(authRequest(token))).ok, true);
   });
+  it("RS-07 verifies a token for a non-URL (URN) audience", async () => {
+    const urnApi = make({ audience: "urn:orders:api" });
+    const token = await signToken(issuer, { audience: "urn:orders:api" });
+    const res = await urnApi.authenticate(authRequest(token));
+    assert.equal(res.ok, true);
+  });
   it("RS-07 matches any of several configured audiences", async () => {
     const multi = make({ audience: [AUDIENCE, "https://second.example"] });
     const token = await signToken(issuer, { audience: "https://second.example" });
@@ -491,7 +497,7 @@ describe("RS-31 protected resource metadata", () => {
       scopesSupported: ["orders:read"],
       resourceName: "Orders API",
     });
-    assert.equal(doc["resource"], "https://api.acme.example/");
+    assert.equal(doc["resource"], "https://api.acme.example");
     assert.deepEqual(doc["authorization_servers"], [ISSUER]);
     assert.deepEqual(doc["scopes_supported"], ["orders:read"]);
     // jwks_uri in RFC 9728 is the resource's own key, not the issuer's — never emitted.
@@ -515,6 +521,51 @@ describe("RS-31 protected resource metadata", () => {
     assert.match(
       res.error.headers["www-authenticate"] ?? "",
       /resource_metadata="https:\/\/api\.acme\.example\/\.well-known\/oauth-protected-resource"/,
+    );
+  });
+
+  it("RS-31 emits the resource verbatim and keeps the query and trailing slash", () => {
+    const doc = api.protectedResourceMetadata({ resource: "https://api.acme.example" });
+    assert.equal(doc["resource"], "https://api.acme.example");
+    assert.equal(
+      protectedResourceMetadataUrl("https://api.acme.example/orders?tenant=a"),
+      "https://api.acme.example/.well-known/oauth-protected-resource/orders?tenant=a",
+    );
+    assert.equal(protectedResourceMetadataPath("https://api.acme.example/orders?tenant=a"), "/.well-known/oauth-protected-resource/orders");
+    assert.equal(protectedResourceMetadataPath("https://api.acme.example/orders/"), "/.well-known/oauth-protected-resource/orders/");
+    assert.equal(protectedResourceMetadataPath("https://api.acme.example/"), "/.well-known/oauth-protected-resource");
+    assert.equal(protectedResourceMetadataPath("https://api.acme.example"), "/.well-known/oauth-protected-resource");
+    assert.equal(
+      protectedResourceMetadataUrl("http://localhost:8787/x"),
+      "http://localhost:8787/.well-known/oauth-protected-resource/x",
+    );
+  });
+
+  it("RS-31 refuses a non-URL audience for metadata without leaking it in the error", () => {
+    const typeErrorWithHttps = (e: unknown): boolean =>
+      e instanceof TypeError && /https/.test(e.message) && !e.message.includes("urn:orders:api");
+    assert.throws(() => api.protectedResourceMetadata({ resource: "urn:orders:api" }), typeErrorWithHttps);
+    assert.throws(
+      () => buildProtectedResourceMetadata({ resource: "urn:orders:api", issuer: ISSUER }),
+      typeErrorWithHttps,
+    );
+    assert.throws(() => protectedResourceMetadataPath("urn:orders:api"), typeErrorWithHttps);
+    assert.throws(() => protectedResourceMetadataUrl("urn:orders:api"), typeErrorWithHttps);
+    for (const bad of ["https://u:p@api.acme.example", "https://api.acme.example/x#frag", "http://api.acme.example"]) {
+      assert.throws(() => protectedResourceMetadataUrl(bad), TypeError);
+    }
+  });
+
+  it("RS-31 accepts a resourceMetadataUrl that carries a query", async () => {
+    const metaApi = make({
+      resourceMetadataUrl: "https://api.acme.example/.well-known/oauth-protected-resource/orders?tenant=a",
+    });
+    const res = await metaApi.authenticate(authRequest(null));
+    assert.equal(res.ok, false);
+    if (res.ok) return;
+    assert.match(
+      res.error.headers["www-authenticate"] ?? "",
+      /resource_metadata="https:\/\/api\.acme\.example\/\.well-known\/oauth-protected-resource\/orders\?tenant=a"/,
     );
   });
 });

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { buildProtectedResourceMetadata, protectedResourceMetadataPath } from "@sigilen/api";
+import { protectedResourceMetadataUrl } from "@sigilen/api";
 import type { SigilenApiOptions } from "@sigilen/api";
-import { sigilenAuth, requireScopes, getAuth } from "@sigilen/api/hono";
+import { sigilenAuth, requireScopes, getAuth, protectedResourceMetadata } from "@sigilen/api/hono";
 import type { SigilenVariables } from "@sigilen/api/hono";
 import type { Context } from "hono";
 
@@ -15,21 +15,30 @@ function firstAudience(options: SigilenApiOptions): string {
   return typeof options.audience === "string" ? options.audience : (options.audience[0] ?? "");
 }
 
-/** Advertise the RFC 9728 document in every challenge (resource = the API audience). */
+/**
+ * Advertise the RFC 9728 document in every challenge (resource = the API
+ * audience). An audience can be any absolute URI — a non-URL audience such as
+ * a URN verifies fine but cannot publish a document, so nothing is advertised.
+ */
+function metadataUrlFor(options: SigilenApiOptions): string | null {
+  try {
+    return protectedResourceMetadataUrl(firstAudience(options));
+  } catch (e) {
+    if (e instanceof TypeError) return null;
+    throw e;
+  }
+}
+
 function withResourceMetadata(options: SigilenApiOptions): SigilenApiOptions {
   if (options.resourceMetadataUrl !== undefined) return options;
-  const resource = firstAudience(options);
-  return {
-    ...options,
-    resourceMetadataUrl: new URL(protectedResourceMetadataPath(resource), resource).toString(),
-  };
+  const metadataUrl = metadataUrlFor(options);
+  if (metadataUrl === null) return options;
+  return { ...options, resourceMetadataUrl: metadataUrl };
 }
 
 export function createApp(config: SigilenApiOptions | ((c: Context) => SigilenApiOptions)) {
   const wrapped: SigilenApiOptions | ((c: Context) => SigilenApiOptions) =
     typeof config === "function" ? (c) => withResourceMetadata(config(c)) : withResourceMetadata(config);
-  const optionsFor = (c: Context): SigilenApiOptions =>
-    typeof wrapped === "function" ? wrapped(c) : wrapped;
 
   const app = new Hono<{ Variables: SigilenVariables }>();
   // One middleware instance (and one SigilenApi) shared by every route.
@@ -38,17 +47,15 @@ export function createApp(config: SigilenApiOptions | ((c: Context) => SigilenAp
 
   app.get("/health", (c) => c.json({ ok: true }));
 
-  app.get("/.well-known/oauth-protected-resource", (c) => {
-    const options = optionsFor(c);
-    return c.json(
-      buildProtectedResourceMetadata({
-        resource: firstAudience(options),
-        issuer: options.issuer,
-        scopesSupported: ["orders:read", "orders:write", "admin"],
-        resourceName: "Example Orders API",
-      }),
-    );
+  // The adapter middleware matches the request's path and query against the
+  // audience's metadata URL and 404s otherwise (a non-URL audience such as a
+  // URN never matches), so it can be mounted on the well-known prefix.
+  const metadata = protectedResourceMetadata(wrapped, {
+    scopesSupported: ["orders:read", "orders:write", "admin"],
+    resourceName: "Example Orders API",
   });
+  app.get("/.well-known/oauth-protected-resource", metadata);
+  app.get("/.well-known/oauth-protected-resource/*", metadata);
 
   app.get("/api/me", auth, (c) => {
     const authCtx = getAuth(c);
@@ -80,5 +87,3 @@ export function createApp(config: SigilenApiOptions | ((c: Context) => SigilenAp
 
   return app;
 }
-
-export { protectedResourceMetadataPath };

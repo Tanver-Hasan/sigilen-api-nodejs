@@ -7,4 +7,4 @@ export type { RequestLike } from "./header.js";
 export type { AuthContext, Organization, TokenBinding } from "./context.js";
 export { InMemoryReplayCache } from "./replay-cache.js";
 export type { ReplayCache } from "./replay-cache.js";
-export { protectedResourceMetadataPath, buildProtectedResourceMetadata } from "./metadata.js";
+export { protectedResourceMetadataPath, protectedResourceMetadataUrl, buildProtectedResourceMetadata } from "./metadata.js";

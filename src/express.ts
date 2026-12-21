@@ -4,6 +4,7 @@ import type { AuthenticateOptions, SigilenApi } from "./api.js";
 import type { SigilenApiOptions } from "./config.js";
 import type { AuthContext } from "./context.js";
 import { SigilenAuthError } from "./errors.js";
+import { protectedResourceMetadataUrl } from "./metadata.js";
 import type { IncomingHttpHeaders } from "node:http";
 
 declare module "express-serve-static-core" {
@@ -126,4 +127,54 @@ export function requireScopes(
 
 export function getAuth(req: Request): AuthContext | null {
   return req.sigilen ?? null;
+}
+
+export interface SigilenMetadataOptions {
+  /** Defaults to the first configured audience. */
+  resource?: string;
+  scopesSupported?: readonly string[];
+  resourceName?: string;
+  resourceDocumentation?: string;
+}
+
+/**
+ * Serves this API's RFC 9728 document. Mount on the well-known path or a
+ * wildcard; calls `next()` unless the request's path and query are the
+ * resource's metadata URL (a non-URL audience such as a URN never matches).
+ */
+export function protectedResourceMetadata(config: ExpressConfig, options: SigilenMetadataOptions = {}): RequestHandler {
+  const api = apiForConfig(config); // config errors surface at startup
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const resource = options.resource ?? api.options.audiences[0];
+    if (resource === undefined) {
+      next();
+      return;
+    }
+    let expected: URL;
+    try {
+      expected = new URL(protectedResourceMetadataUrl(resource));
+    } catch (e) {
+      if (e instanceof TypeError) {
+        next();
+        return;
+      }
+      throw e;
+    }
+    const actual = new URL(req.originalUrl, `${req.protocol}://${req.get("host") ?? "localhost"}`);
+    if (actual.pathname !== expected.pathname || actual.search !== expected.search) {
+      next();
+      return;
+    }
+    res.setHeader("cache-control", "public, max-age=300");
+    res.json(
+      api.protectedResourceMetadata({
+        resource,
+        ...(options.scopesSupported !== undefined ? { scopesSupported: options.scopesSupported } : {}),
+        ...(options.resourceName !== undefined ? { resourceName: options.resourceName } : {}),
+        ...(options.resourceDocumentation !== undefined
+          ? { resourceDocumentation: options.resourceDocumentation }
+          : {}),
+      }),
+    );
+  };
 }
