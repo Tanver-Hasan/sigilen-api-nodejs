@@ -12,13 +12,15 @@ Verify Sigilen access tokens on your API in Node.js, Bun, Deno and Cloudflare Wo
 
 ## Install
 
-Until the package is published, install the repository tarball:
+Install the built GitHub prerelease in an ESM application and commit the lockfile. A Git checkout does not include `dist/`.
 
 ```sh
-npm install github:Tanver-Hasan/sigilen-api-nodejs
+npm install https://github.com/Tanver-Hasan/sigilen-api-nodejs/releases/download/v0.1.0-alpha.0/sigilen-api-0.1.0-alpha.0.tgz
 ```
 
 `jose` is the only runtime dependency. `hono` and `express` are optional peer dependencies — install whichever your server uses.
+
+[API guides](docs/wiki/Home.md) | [Runnable quickstart](docs/wiki/Quickstart.md) | [Verification and deployment](docs/wiki/Deployment.md)
 
 ## Quick start
 

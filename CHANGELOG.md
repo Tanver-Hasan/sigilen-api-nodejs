@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- #8: install the built GitHub archive instead of the source repository. Add API guides, include the reporting policy and check all three entry points before release.
+
 ## 0.1.0-alpha.0
 
 First release of `@sigilen/api`: Sigilen access-token verification for resource servers.
